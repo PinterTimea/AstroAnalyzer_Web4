@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "target": "ES2017",
+    "strict": true,
+    "rootDir": "./src",
+    "outDir": "./js",
+    "lib": ["ES2017", "DOM"],
+    "noEmitOnError": true
+  },
+  "include": ["src/**/*.ts"]
+}

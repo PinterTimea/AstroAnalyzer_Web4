@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="hu" ng-app="astroApp">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Komplex MI Asztrológiai Képletelemző | Webprogramozás IV.</title>
+    <!-- Bootstrap 5 CSS CDN -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- AngularJS 1.8.3 CDN (A tanári segédlet alapján) -->
+    <script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.8.3/angular.min.js"></script>
+    <style>
+        body { background-color: #0f172a; color: #f8fafc; }
+        .card { background-color: #1e293b; border-color: #334155; color: #f8fafc; }
+        .card-header { background-color: #0f172a; border-bottom-color: #334155; }
+        .form-control, .form-select { background-color: #0f172a; border-color: #475569; color: #f8fafc; }
+        .form-control:focus, .form-select:focus { background-color: #0f172a; color: #fff; border-color: #38bdf8; box-shadow: 0 0 0 0.2rem rgba(56, 189, 248, 0.25); }
+        .table-dark-custom { --bs-table-bg: #1e293b; --bs-table-color: #f8fafc; --bs-table-border-color: #334155; }
+        .completed-item { text-decoration: line-through; opacity: 0.65; }
+        .selected-row { border-left: 4px solid #38bdf8 !important; background-color: rgba(56, 189, 248, 0.1) !important; }
+        .pre-line { white-space: pre-line; }
+    </style>
+</head>
+<body ng-controller="AstroController as vm">
+
+<div class="container-fluid py-4 px-lg-5">
+    <!-- FEJLÉC ÉS GYORS STATISZTIKA (Kétirányú adatkötés és számított értékek) -->
+    <header class="row align-items-center mb-4 pb-3 border-bottom border-secondary">
+        <div class="col-md-7">
+            <h1 class="h3 fw-bold text-info mb-1">🔮 Komplex MI Asztrológiai Képletelemző</h1>
+            <p class="text-secondary mb-0 small">
+                Webprogramozás IV. féléves feladat – <strong>AngularJS 1.8 + TypeScript + Bootstrap 5</strong>
+            </p>
+        </div>
+        <div class="col-md-5 mt-3 mt-md-0">
+            <div class="row g-2 text-center">
+                <div class="col-4">
+                    <div class="p-2 rounded bg-dark border border-secondary">
+                        <div class="small text-secondary">Elemzett személyek</div>
+                        <div class="fw-bold fs-5 text-warning">{{ vm.szemelyek.length }} fő</div>
+                    </div>
+                </div>
+                <div class="col-4">
+                    <div class="p-2 rounded bg-dark border border-secondary">
+                        <div class="small text-secondary">Átlag Harmónia</div>
+                        <div class="fw-bold fs-5 text-info">{{ vm.getAtlagHarmonia() }}%</div>
+                    </div>
+                </div>
+                <div class="col-4">
+                    <div class="p-2 rounded bg-dark border border-secondary">
+                        <div class="small text-secondary">Összes díjbevétel</div>
+                        <div class="fw-bold fs-5 text-success">{{ vm.getOsszesBevetel() | number:0 }} Ft</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- VISSZAJELZŐ ÜZENET -->
+    <div ng-if="vm.visszajelzesUzenet" class="alert alert-info alert-dismissible fade show py-2 mb-4" role="alert">
+        {{ vm.visszajelzesUzenet }}
+        <button type="button" class="btn-close" ng-click="vm.visszajelzesUzenet = ''"></button>
+    </div>
+
+    <div class="row g-4">
+        <!-- BAL OSZLOP: ŰRLAP, VALIDÁCIÓ ÉS ÉLŐ KALKULÁTOR ELŐNÉZET -->
+        <div class="col-lg-4">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header fw-bold d-flex justify-content-between align-items-center">
+                    <span>📋 {{ vm.formModel.id > 0 ? 'Személy módosítása (#' + vm.formModel.id + ')' : 'Új Születési Képlet Felvétele' }}</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" ng-click="vm.urlapAlaphelyzet()">Új / Ürít</button>
+                </div>
+                <div class="card-body">
+                    <form name="astroForm" ng-submit="vm.mentes(astroForm.$valid)" novalidate>
+                        <!-- Név (Kötelező + min 3 karakter validáció) -->
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Ügyfél neve *</label>
+                            <input type="text" name="ugyfelNev" class="form-control"
+                                   ng-model="vm.formModel.nev"
+                                   ng-change="vm.frissitElonezet()"
+                                   ng-class="{'is-invalid': astroForm.ugyfelNev.$touched && astroForm.ugyfelNev.$invalid, 'is-valid': astroForm.ugyfelNev.$touched && astroForm.ugyfelNev.$valid}"
+                                   placeholder="Pl. Teszt Elek" required ng-minlength="3">
+                            <div class="invalid-feedback" ng-show="astroForm.ugyfelNev.$touched && astroForm.ugyfelNev.$invalid">
+                                A név megadása kötelező (minimum 3 karakter)!
+                            </div>
+                        </div>
+
+                        <!-- E-mail cím (Formai validáció) -->
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">E-mail cím (értesítéshez) *</label>
+                            <input type="email" name="ugyfelEmail" class="form-control"
+                                   ng-model="vm.formModel.email"
+                                   ng-class="{'is-invalid': astroForm.ugyfelEmail.$touched && astroForm.ugyfelEmail.$invalid}"
+                                   placeholder="nev@pelda.hu" required>
+                            <div class="invalid-feedback" ng-show="astroForm.ugyfelEmail.$touched && astroForm.ugyfelEmail.$invalid">
+                                Kérlek adj meg egy érvényes e-mail címet!
+                            </div>
+                        </div>
+
+                        <!-- Születési dátum és idő -->
+                        <div class="row g-2 mb-3">
+                            <div class="col-7">
+                                <label class="form-label small fw-semibold">Születési dátum *</label>
+                                <input type="text" name="szulDatum" class="form-control"
+                                       ng-model="vm.formModel.szulDatum"
+                                       ng-change="vm.frissitElonezet()"
+                                       pattern="^\d{4}-\d{2}-\d{2}$"
+                                       placeholder="YYYY-MM-DD" required>
+                            </div>
+                            <div class="col-5">
+                                <label class="form-label small fw-semibold">Idő (ÓÓ:PP) *</label>
+                                <input type="text" name="szulIdo" class="form-control"
+                                       ng-model="vm.formModel.szulIdo"
+                                       ng-change="vm.frissitElonezet()"
+                                       pattern="^\d{2}:\d{2}$"
+                                       placeholder="12:30" required>
+                            </div>
+                        </div>
+
+                        <!-- Születési város (Ajánlott elem: ng-options teljes objektum modellel) -->
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Születési város (Koordináta & Időzóna)</label>
+                            <select class="form-select"
+                                    ng-model="vm.formModel.varos"
+                                    ng-options="v as (v.name + ' (' + v.country + ')') for v in vm.varosok"
+                                    ng-change="vm.frissitElonezet()">
+                            </select>
+                            <div class="form-text text-secondary small">
+                                📍 Koordináta: {{ vm.formModel.varos.lat }}°, {{ vm.formModel.varos.lon }}° | Időzóna: {{ vm.formModel.varos.tz }}
+                            </div>
+                        </div>
+
+                        <!-- MI Elemzés fókusza -->
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">🤖 MI Elemzés fókusza</label>
+                            <select class="form-select"
+                                    ng-model="vm.formModel.fokusz"
+                                    ng-options="f for f in vm.fokuszOpciok"
+                                    ng-change="vm.frissitElonezet()">
+                            </select>
+                        </div>
+
+                        <!-- Árkalkulátor bemenetek (TypeScript számítás) -->
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Extra kérdések (db)</label>
+                                <input type="number" class="form-control"
+                                       ng-model="vm.formModel.extraKerdesek"
+                                       ng-change="vm.frissitElonezet()" min="0" max="20">
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Kedvezmény (%)</label>
+                                <input type="number" class="form-control"
+                                       ng-model="vm.formModel.kedvezmenySzazalek"
+                                       ng-change="vm.frissitElonezet()" min="0" max="50">
+                            </div>
+                        </div>
+
+                        <!-- ÉLŐ ELŐNÉZET ÉS DÍJKALKULÁCIÓ KÁRTYA (Kétirányú adatkötés + Dinamikus stílus) -->
+                        <div class="p-3 rounded bg-dark border border-secondary mb-3" ng-if="vm.elonezetElemzes">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-bold text-info">⚡ Élő Képlet & Díj Előnézet:</span>
+                                <span class="badge" ng-class="vm.getElemBadgeClass(vm.elonezetElemzes.dominansElem)">
+                                    Domináns: {{ vm.elonezetElemzes.dominansElem }}
+                                </span>
+                            </div>
+                            <div class="small mb-2">
+                                <strong>{{ vm.formModel.nev || 'Nincs név megadva' }}</strong>:
+                                Nap: <span class="text-warning">{{ vm.elonezetElemzes.poziciok[0].jegy }}</span> |
+                                Hold: <span class="text-info">{{ vm.elonezetElemzes.poziciok[1].jegy }}</span> |
+                                Asc: <span class="text-success">{{ vm.elonezetElemzes.poziciok[2].jegy }}</span>
+                            </div>
+                            <hr class="border-secondary my-2">
+                            <div class="d-flex justify-content-between small text-secondary">
+                                <span>Nettó alap + extra:</span>
+                                <span>{{ vm.elonezetAr.netto | number:0 }} Ft</span>
+                            </div>
+                            <div class="d-flex justify-content-between small text-warning" ng-if="vm.elonezetAr.kedvezmeny > 0">
+                                <span>Kedvezmény:</span>
+                                <span>-{{ vm.elonezetAr.kedvezmeny | number:0 }} Ft</span>
+                            </div>
+                            <div class="d-flex justify-content-between small text-secondary">
+                                <span>ÁFA (27%):</span>
+                                <span>+{{ vm.elonezetAr.afa | number:0 }} Ft</span>
+                            </div>
+                            <div class="d-flex justify-content-between fw-bold text-light mt-1 pt-1 border-top border-secondary">
+                                <span>Bruttó fizetendő:</span>
+                                <span class="text-success fs-6">{{ vm.elonezetAr.brutto | number:0 }} Ft</span>
+                            </div>
+                        </div>
+
+                        <!-- Beküldés gomb (Letiltva, ha az űrlap érvénytelen) -->
+                        <button type="submit" class="btn btn-info w-100 fw-bold" ng-disabled="astroForm.$invalid">
+                            🚀 {{ vm.formModel.id > 0 ? 'Módosítások Mentése' : 'Képlet Mentése és Elemzés' }}
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- JOBB OSZLOP: KERESÉS, ADATLISTA ÉS RÉSZLETES PONTOZÓ MÁTRIX -->
+        <div class="col-lg-8">
+            <!-- ADATLISTA ÉS VALÓS IDEJŰ SZŰRŐ -->
+            <div class="card shadow-sm mb-4">
+                <div class="card-header">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-md-5 fw-bold">
+                            🗂️ Mentett Születési Képletek ({{ (vm.szemelyek | filter:{nev: vm.searchText, dominansElem: vm.elemSzuro}).length }} db)
+                        </div>
+                        <div class="col-md-4">
+                            <input type="text" class="form-control form-control-sm"
+                                   ng-model="vm.searchText"
+                                   placeholder="🔍 Keresés névre (kis/nagybetű független)...">
+                        </div>
+                        <div class="col-md-3">
+                            <select class="form-select form-select-sm" ng-model="vm.elemSzuro">
+                                <option value="">Minden őselem</option>
+                                <option value="Tűz">🔥 Csak Tűz domináns</option>
+                                <option value="Föld">🌍 Csak Föld domináns</option>
+                                <option value="Levegő">💨 Csak Levegő domináns</option>
+                                <option value="Víz">💧 Csak Víz domináns</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-dark-custom table-hover align-middle mb-0">
+                            <thead class="small text-secondary border-bottom border-secondary">
+                                <tr>
+                                    <th>Név / Város</th>
+                                    <th>Big Three (Nap / Hold / Asc)</th>
+                                    <th>Domináns Elem</th>
+                                    <th>Harmónia</th>
+                                    <th>Díj</th>
+                                    <th class="text-end">Műveletek</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr ng-repeat="p in vm.szemelyek | filter:{nev: vm.searchText, dominansElem: vm.elemSzuro} as filteredList track by $index"
+                                    ng-class="{'selected-row': vm.kivalasztottSzemely && vm.kivalasztottSzemely.id === p.id}"
+                                    style="cursor: pointer;"
+                                    ng-click="vm.kivalasztSzemely(p)">
+                                    <td>
+                                        <div class="fw-bold" ng-class="{'completed-item text-secondary': p.elkeszult}">
+                                            {{ p.nev }}
+                                        </div>
+                                        <div class="small text-secondary">📍 {{ p.varos.name }} ({{ p.szulDatum }} {{ p.szulIdo }})</div>
+                                    </td>
+                                    <td class="small">
+                                        ☀️ {{ p.napJegy }} <br>
+                                        🌙 {{ p.holdJegy }} | ⬆️ {{ p.ascJegy }}
+                                    </td>
+                                    <td>
+                                        <span class="badge" ng-class="vm.getElemBadgeClass(p.dominansElem)">
+                                            {{ p.dominansElem }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span class="fw-bold" ng-class="{'text-success': p.harmoniaIndex >= 70, 'text-warning': p.harmoniaIndex < 70}">
+                                            {{ p.harmoniaIndex }}%
+                                        </span>
+                                    </td>
+                                    <td class="small fw-semibold">{{ p.fizetettAr | number:0 }} Ft</td>
+                                    <td class="text-end" ng-click="$event.stopPropagation()">
+                                        <button class="btn btn-sm me-1"
+                                                ng-class="p.elkeszult ? 'btn-success' : 'btn-outline-secondary'"
+                                                ng-click="vm.statuszValtas(p)"
+                                                title="Elemzés elkészült állapot váltása">
+                                            ✓
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-warning me-1"
+                                                ng-click="vm.szerkesztSzemely(p)"
+                                                title="Adatok módosítása">
+                                            ✏️
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger"
+                                                ng-click="vm.torolSzemely(p.id)"
+                                                title="Törlés">
+                                            🗑️
+                                        </button>
+                                    </td>
+                                </tr>
+                                <!-- Üres lista / Nincs találat kulturált üzenet -->
+                                <tr ng-if="filteredList.length === 0">
+                                    <td colspan="6" class="text-center py-4 text-secondary">
+                                        Nincs a keresési feltételnek megfelelő asztrológiai rekord. Próbálj más szűrőt vagy vegyél fel új személyt!
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KIVÁLASZTOTT SZEMÉLY RÉSZLETES ELEMZÉSE (A Python Streamlit nézet megfelelője) -->
+            <div ng-if="vm.kivalasztottSzemely && vm.aktualisElemzes">
+                <!-- PONTOZÓ TÁBLÁZATOK (11 pontos skála) -->
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header fw-bold d-flex justify-content-between align-items-center">
+                        <span>📊 Asztrológiai Pontozó Mátrix (11 pontos súlyozott skála) – <span class="text-info">{{ vm.kivalasztottSzemely.nev }}</span></span>
+                        <span class="badge bg-secondary">{{ vm.kivalasztottSzemely.fokusz }}</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <!-- 1. Elemek -->
+                            <div class="col-md-3 col-6">
+                                <h6 class="small fw-bold text-secondary mb-2">1. Elemek (Temperamentum)</h6>
+                                <div class="mb-2" ng-repeat="e in vm.aktualisElemzes.elemek">
+                                    <div class="d-flex justify-content-between small mb-1">
+                                        <span>{{ e.nev }}</span>
+                                        <strong>{{ e.pont }} pt ({{ e.szazalek }}%)</strong>
+                                    </div>
+                                    <div class="progress" style="height: 8px; background-color: #334155;">
+                                        <div class="progress-bar" ng-class="vm.getElemBadgeClass(e.nev)"
+                                             ng-style="{'width': e.szazalek + '%'}"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 2. Minőségek -->
+                            <div class="col-md-3 col-6">
+                                <h6 class="small fw-bold text-secondary mb-2">2. Minőségek (Dinamika)</h6>
+                                <div class="mb-2" ng-repeat="m in vm.aktualisElemzes.minosegek">
+                                    <div class="d-flex justify-content-between small mb-1">
+                                        <span>{{ m.nev }}</span>
+                                        <strong>{{ m.pont }} pt ({{ m.szazalek }}%)</strong>
+                                    </div>
+                                    <div class="progress" style="height: 8px; background-color: #334155;">
+                                        <div class="progress-bar bg-info" ng-style="{'width': m.szazalek + '%'}"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 3. Polaritás -->
+                            <div class="col-md-3 col-6">
+                                <h6 class="small fw-bold text-secondary mb-2">3. Polaritás (Beállítódás)</h6>
+                                <div class="mb-2" ng-repeat="pol in vm.aktualisElemzes.polaritas">
+                                    <div class="d-flex justify-content-between small mb-1">
+                                        <span>{{ pol.nev }}</span>
+                                        <strong>{{ pol.pont }} pt ({{ pol.szazalek }}%)</strong>
+                                    </div>
+                                    <div class="progress" style="height: 8px; background-color: #334155;">
+                                        <div class="progress-bar bg-warning" ng-style="{'width': pol.szazalek + '%'}"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 4. Évszakok -->
+                            <div class="col-md-3 col-6">
+                                <h6 class="small fw-bold text-secondary mb-2">4. Évszakok (Életciklus)</h6>
+                                <div class="mb-2" ng-repeat="ev in vm.aktualisElemzes.evszakok">
+                                    <div class="d-flex justify-content-between small mb-1">
+                                        <span>{{ ev.nev }}</span>
+                                        <strong>{{ ev.pont }} pt ({{ ev.szazalek }}%)</strong>
+                                    </div>
+                                    <div class="progress" style="height: 8px; background-color: #334155;">
+                                        <div class="progress-bar bg-success" ng-style="{'width': ev.szazalek + '%'}"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- EFEMERIDA POZÍCIÓK ÉS SZINTETIZÁLT MI ELEMZÉS -->
+                <div class="row g-4">
+                    <div class="col-md-6">
+                        <div class="card shadow-sm h-100">
+                            <div class="card-header fw-bold">🪐 Számított Efemerida Pozíciók</div>
+                            <div class="card-body p-0">
+                                <table class="table table-dark-custom table-sm mb-0">
+                                    <thead class="small text-secondary">
+                                        <tr>
+                                            <th>Égitest</th>
+                                            <th>Csillagjegy</th>
+                                            <th>Fok</th>
+                                            <th>Elem</th>
+                                            <th>Súly</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="small">
+                                        <tr ng-repeat="poz in vm.aktualisElemzes.poziciok">
+                                            <td class="fw-semibold">{{ poz.bolygo }}</td>
+                                            <td>
+                                                <span class="badge" ng-style="{'background-color': poz.szin, 'color': '#000'}">
+                                                    {{ poz.jegy }}
+                                                </span>
+                                            </td>
+                                            <td>{{ poz.fok }}°</td>
+                                            <td>{{ poz.elem }}</td>
+                                            <td>{{ poz.suly }} pt</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="card shadow-sm h-100 border-info">
+                            <div class="card-header fw-bold text-info">
+                                ✨ Szabályalapú MI Szintetizált Elemzés
+                            </div>
+                            <div class="card-body">
+                                <p class="small pre-line mb-0 text-light" style="line-height: 1.6;">{{ vm.aktualisElemzes.szovegesElemzes }}</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Lefordított TypeScript fájlok betöltése (A tanári útmutató szerint) -->
+<script src="./js/calculator.js"></script>
+<script src="./js/app.js"></script>
+</body>
+</html>
